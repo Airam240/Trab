@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Encapsulamento / Desencapsulamento — Simulação</title>
+  <style>
+    :root{ --bg:#0f1724; --card:#0b1220; --accent:#06b6d4; --muted:#94a3b8; --glass:rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{font-family:Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial; margin:0; background:linear-gradient(180deg,#071023 0%, #071831 60%); color:#e6eef6}
+    header{padding:20px 28px; display:flex; gap:16px; align-items:center}
+    header h1{font-size:18px;margin:0}
+    header p{margin:0;color:var(--muted);font-size:13px}
+
+    .wrap{display:grid;grid-template-columns:320px 1fr;gap:18px;padding:18px}
+
+    /* Left sidebar */
+    .sidebar{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 20px rgba(2,6,23,0.6)}
+    .layer-list{display:flex;flex-direction:column;gap:8px}
+    .layer{padding:10px;border-radius:8px;background:var(--glass);display:flex;justify-content:space-between;align-items:center}
+    .layer b{font-size:13px}
+    .layer small{color:var(--muted)}
+
+    /* Main area */
+    main{padding:18px}
+    .stage{display:flex;gap:18px;align-items:flex-start}
+
+    .stack{width:260px;background:linear-gradient(180deg,#071426,#081827);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+    .stack .title{font-weight:700;margin-bottom:10px}
+    .box{border-radius:8px;padding:8px;margin:6px 0;background:rgba(255,255,255,0.02);border:1px solid rgba(255,255,255,0.02)}
+    .payload{background:linear-gradient(90deg, rgba(6,182,212,0.06), rgba(99,102,241,0.04));}
+
+    .canvas{flex:1;min-height:420px;background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.005));padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+
+    .controls{display:flex;gap:8px;margin-bottom:12px}
+    button{background:transparent;border:1px solid rgba(255,255,255,0.06);padding:8px 12px;border-radius:8px;color:var(--accent);cursor:pointer}
+    button.primary{background:linear-gradient(90deg,var(--accent),#6366f1);color:#041022;border:none}
+
+    .wire{position:relative;height:320px}
+    .packet{position:absolute;left:30px;top:20px;width:460px}
+    .packet .hdr{padding:8px;border-radius:8px;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+    .hdr h4{margin:0;font-size:13px}
+    .hdr p{margin:0;font-size:12px;color:var(--muted)}
+
+    /* color-coded headers */
+    .app{background:rgba(99,102,241,0.12);border:1px solid rgba(99,102,241,0.12)}
+    .tcp{background:rgba(6,182,212,0.08);border:1px solid rgba(6,182,212,0.06)}
+    .ip{background:rgba(16,185,129,0.06);border:1px solid rgba(16,185,129,0.06)}
+    .mac{background:rgba(249,115,22,0.06);border:1px solid rgba(249,115,22,0.06)}
+
+    .explain{margin-top:12px;color:var(--muted);font-size:13px}
+
+    .timeline{position:relative;height:320px;border-left:2px dashed rgba(255,255,255,0.03);padding-left:24px}
+    .step{position:relative;margin-bottom:18px}
+    .step .dot{position:absolute;left:-10px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--accent)}
+    .step b{display:block}
+    .step small{color:var(--muted)}
+
+    footer{padding:18px;text-align:center;color:var(--muted);font-size:13px}
+
+    /* Animations */
+    .moving{transition:all 700ms cubic-bezier(.2,.9,.3,1)}
+    .hidden{opacity:0;transform:translateY(-8px)}
+    .visible{opacity:1;transform:translateY(0)}
+
+    @media (max-width:900px){.wrap{grid-template-columns:1fr;}.stack{width:100%}}
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Simulação: Encapsulamento e Desencapsulamento</h1>
+      <p>Veja como os dados são empacotados em cada camada (envio) e desempacotados (recebimento).</p>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <aside class="sidebar">
+      <h3>Camadas (visão simplificada)</h3>
+      <div class="layer-list">
+        <div class="layer"><b>Aplicação</b><small> (OSI 7/6/5)</small></div>
+        <div class="layer"><b>Transporte</b><small> (OSI 4 / TCP)</small></div>
+        <div class="layer"><b>Rede</b><small> (OSI 3 / IP)</small></div>
+        <div class="layer"><b>Enlace</b><small> (OSI 2 / MAC)</small></div>
+      </div>
+
+      <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+      <p style="color:var(--muted);font-size:13px">Clique em <b>Enviar</b> para observar o encapsulamento. Clique em <b>Receber</b> para ver o desencapsulamento (ordem reversa).</p>
+
+      <div style="margin-top:12px">
+        <label style="display:block;color:var(--muted);font-size:13px;margin-bottom:6px">Exemplo de payload (texto):</label>
+        <textarea id="appPayload" style="width:100%;height:80px;border-radius:8px;background:transparent;border:1px solid rgba(255,255,255,0.03);padding:8px;color:#e6eef6">Olá, servidor! Esta é uma mensagem de exemplo.</textarea>
+      </div>
+
+    </aside>
+
+    <main>
+      <div class="controls">
+        <button id="btnSend" class="primary">Enviar (Encapsular)</button>
+        <button id="btnReceive">Receber (Desencapsular)</button>
+        <button id="btnReset">Resetar</button>
+      </div>
+
+      <div class="stage">
+        <div class="stack">
+          <div class="title">Pilha - Lado Emissor</div>
+          <div class="box app" id="layerApp">Aplicação<br><small id="appText">(payload)</small></div>
+          <div class="box tcp" id="layerTransport">Transporte (TCP)<br><small id="tcpText">porta src/dst</small></div>
+          <div class="box ip" id="layerNet">Rede (IP)<br><small id="ipText">IP src/dst</small></div>
+          <div class="box mac" id="layerLink">Enlace (MAC)<br><small id="macText">MAC src/dst</small></div>
+        </div>
+
+        <div class="canvas">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <h3 style="margin:0">Linha de transmissão</h3>
+            <div style="font-size:13px;color:var(--muted)">Observador: veja os headers sendo adicionados</div>
+          </div>
+
+          <div class="wire">
+            <div class="packet" id="packet">
+              <div class="hdr app moving visible" id="hdrApp">
+                <h4>Aplicação (Payload)</h4>
+                <p id="payloadView">Olá, servidor! Esta é uma mensagem de exemplo.</p>
+              </div>
+
+              <div class="hdr tcp moving hidden" id="hdrTcp">
+                <h4>TCP Header</h4>
+                <p id="tcpView">Source: 54321 • Dest: 80 • Seq: 100</p>
+              </div>
+
+              <div class="hdr ip moving hidden" id="hdrIp">
+                <h4>IP Header</h4>
+                <p id="ipView">Src: 192.168.0.12 • Dst: 93.184.216.34 • TTL:64</p>
+              </div>
+
+              <div class="hdr mac moving hidden" id="hdrMac">
+                <h4>MAC Header (Enlace)</h4>
+                <p id="macView">Src: 02:42:ac:11:00:02 • Dst: aa:bb:cc:dd:ee:ff</p>
+              </div>
+
+            </div>
+
+            <div class="timeline" id="timeline">
+              <div class="step"><span class="dot"></span><b>1 — Aplicação</b><small> : gera os dados (HTTP, SMTP, DNS...).</small></div>
+              <div class="step"><span class="dot"></span><b>2 — Transporte</b><small> : adiciona portas, controlos de fluxo (TCP/UDP).</small></div>
+              <div class="step"><span class="dot"></span><b>3 — Rede</b><small> : adiciona endereços IP, roteamento.</small></div>
+              <div class="step"><span class="dot"></span><b>4 — Enlace</b><small> : frame com endereços MAC e verificação de erro (CRC).</small></div>
+            </div>
+
+          </div>
+
+          <div class="explain" id="explainBox">
+            <b>Observação:</b> Ao enviar, o payload é encapsulado com headers em cada camada. Ao receber, o processo é invertido: o receptor remove cabeçalhos camada a camada até chegar no payload da aplicação.
+          </div>
+
+        </div>
+
+      </div>
+
+    </main>
+  </div>
+
+  <footer>
+    <small>Feito para ensino — OSI / TCP-IP (simulação simplificada).</small>
+  </footer>
+
+  <script>
+    // Seletores
+    const btnSend = document.getElementById('btnSend');
+    const btnReceive = document.getElementById('btnReceive');
+    const btnReset = document.getElementById('btnReset');
+    const payloadInput = document.getElementById('appPayload');
+
+    const hdrApp = document.getElementById('hdrApp');
+    const hdrTcp = document.getElementById('hdrTcp');
+    const hdrIp = document.getElementById('hdrIp');
+    const hdrMac = document.getElementById('hdrMac');
+
+    const payloadView = document.getElementById('payloadView');
+    const tcpView = document.getElementById('tcpView');
+    const ipView = document.getElementById('ipView');
+    const macView = document.getElementById('macView');
+
+    // estado
+    let stage = 'idle'; // idle, sending, sent, receiving
+
+    function reset(){
+      stage='idle';
+      hdrApp.classList.remove('hidden'); hdrApp.classList.add('visible');
+      [hdrTcp,hdrIp,hdrMac].forEach(h=>{h.classList.remove('visible');h.classList.add('hidden')})
+      payloadView.textContent = payloadInput.value;
+      tcpView.textContent = 'Source: 54321 • Dest: 80 • Seq: 100';
+      ipView.textContent = 'Src: 192.168.0.12 • Dst: 93.184.216.34 • TTL:64';
+      macView.textContent = 'Src: 02:42:ac:11:00:02 • Dst: aa:bb:cc:dd:ee:ff';
+      document.getElementById('appText').textContent = '(payload)';
+      document.getElementById('tcpText').textContent = '(porta src/dst)';
+      document.getElementById('ipText').textContent = '(IP src/dst)';
+      document.getElementById('macText').textContent = '(MAC src/dst)';
+      document.getElementById('explainBox').innerHTML = '<b>Observação:</b> Ao enviar, o payload é encapsulado com headers em cada camada. Ao receber, o processo é invertido: o receptor remove cabeçalhos camada a camada até chegar no payload da aplicação.';
+    }
+
+    function sleep(ms){return new Promise(res=>setTimeout(res,ms))}
+
+    async function sendProcess(){
+      if(stage === 'sending') return;
+      stage='sending';
+      const payload = payloadInput.value || '(vazio)';
+      payloadView.textContent = payload;
+      // show TCP
+      hdrTcp.classList.remove('hidden'); await sleep(250);
+      hdrTcp.classList.remove('hidden'); hdrTcp.classList.add('visible');
+      document.getElementById('tcpText').textContent = 'Source: 54321 • Dest: 80 • Seq: 100';
+      document.getElementById('explainBox').innerHTML = '<b>Encapsulamento (Envio)</b>: A camada de transporte pega no payload da aplicação e adiciona um cabeçalho (ex.: TCP) com portas e sequência.';
+
+      await sleep(900);
+      // show IP
+      hdrIp.classList.remove('hidden'); hdrIp.classList.add('visible');
+      document.getElementById('ipText').textContent = 'Src: 192.168.0.12 • Dst: 93.184.216.34 • TTL:64';
+      document.getElementById('explainBox').innerHTML = '<b>Encapsulamento</b>: Em seguida a camada de rede adiciona o header IP (endereços IP, TTL). O pacote agora contém: [IP][TCP][Aplicação]';
+
+      await sleep(900);
+      // show MAC
+      hdrMac.classList.remove('hidden'); hdrMac.classList.add('visible');
+      document.getElementById('macText').textContent = 'Src: 02:42:ac:11:00:02 • Dst: aa:bb:cc:dd:ee:ff';
+      document.getElementById('explainBox').innerHTML = '<b>Encapsulamento</b>: Por fim, a camada de enlace adiciona o frame (MAC) com endereços físicos e verificação. Pronto para transmissão física.';
+
+      stage='sent';
+    }
+
+    async function receiveProcess(){
+      if(stage === 'receiving') return;
+      stage='receiving';
+      // assume packet arrived fully framed
+      document.getElementById('explainBox').innerHTML = '<b>Desencapsulamento (Recebimento)</b>: O receptor retira o cabeçalho de enlace (MAC) e verifica integridade.';
+      // hide in reverse
+      hdrApp.classList.remove('visible'); hdrApp.classList.add('hidden');
+      await sleep(400);
+
+      // remove MAC
+      hdrMac.classList.remove('visible'); hdrMac.classList.add('hidden');
+      document.getElementById('macText').textContent = '(removido)';
+      await sleep(700);
+      document.getElementById('explainBox').innerHTML = '<b>Desencapsulamento</b>: Em seguida a camada de rede (IP) analisa o header e realiza roteamento/checa destino, então remove o header IP.';
+
+      // remove IP
+      hdrIp.classList.remove('visible'); hdrIp.classList.add('hidden');
+      document.getElementById('ipText').textContent = '(removido)';
+      await sleep(700);
+
+      document.getElementById('explainBox').innerHTML = '<b>Desencapsulamento</b>: A camada de transporte (TCP) processa portas, confirma sequência e monta o payload para a aplicação.';
+      // remove TCP
+      hdrTcp.classList.remove('visible'); hdrTcp.classList.add('hidden');
+      document.getElementById('tcpText').textContent = '(removido)';
+      await sleep(700);
+
+      // show application payload
+      hdrApp.classList.remove('hidden'); hdrApp.classList.add('visible');
+      document.getElementById('appText').textContent = payloadInput.value ? '(payload recebido)' : '(payload vazio)';
+      document.getElementById('explainBox').innerHTML = '<b>Finalmente</b>: A aplicação recebe o payload original: <code>'+ (payloadInput.value || '(vazio)') +'</code>';
+
+      stage='idle';
+    }
+
+    btnSend.addEventListener('click', ()=>{ reset(); sendProcess(); });
+    btnReceive.addEventListener('click', ()=>{ receiveProcess(); });
+    btnReset.addEventListener('click', ()=>{ reset(); });
+
+    // inicio
+    reset();
+  </script>
+</body>
+</html>
